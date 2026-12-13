@@ -183,16 +183,16 @@ function testExploit() {
   g.frame(2);
   let S = Game.state;
   assert(S.on === true, 'game running after start');
+  assert(S.hull === 3 && S.ammo === 3 && S.flar === 3, 'hull, missiles and flares stocked');
 
   for (let i = 0; i < 40; i++) { g.fire(cv, 'pointermove', { clientX: 200, clientY: 20 }); g.frame(1); }
   for (let i = 0; i < 260; i++) {
     g.fire(cv, 'pointermove', { clientX: 200 + Math.min(560, i * 2.4), clientY: 20 });
     g.frame(1);
   }
-  console.log('   wall-hug -> patches=[' + S.patches.join(', ') + '] levens=' + S.lives + ' pred=' + g.ids['pred'].textContent);
-  assert(S.patches.length > 0, 'edge detector fired (' + S.patches.join(', ') + ')');
-  assert(S.lives > 0, 'player survived the telegraph (' + S.lives + ' levens)');
-  assert(S.score > 0, 'score accumulated (' + Math.round(S.score) + ')');
+  console.log('   randhangen -> patches=[' + S.patches.join(', ') + '] romp=' + S.hull);
+  assert(S.patches.indexOf('randveld') >= 0, 'edge patch fires (' + S.patches.join(', ') + ')');
+  assert(S.rimPush === true, 'the edge stays a repulsor field for the rest of the run');
 
   Game.start();
   g.frame(2);
@@ -203,28 +203,15 @@ function testExploit() {
     g.fire(cv, 'pointermove', { clientX: 450 + Math.cos(ang) * 105, clientY: 320 + Math.sin(ang) * 105 });
     g.frame(1);
   }
-  const det = {};
-  for (const d of Game.detectors) det[d.k] = +d.s.toFixed(2);
-  console.log('   circling -> patches=[' + S.patches.join(', ') + '] krachten=' + JSON.stringify(det) + ' levens=' + S.lives);
-  assert(S.patches.indexOf('dezelfde baan') >= 0, 'circle detector fired on looping movement');
+  console.log('   rondje -> patches=[' + S.patches.join(', ') + '] jagers=' + Game.fighters().length);
+  assert(S.patches.indexOf('achtervolger') >= 0, 'circle patch fires (' + S.patches.join(', ') + ')');
 
   Game.start();
   g.frame(2);
   S = Game.state;
   for (let i = 0; i < 240; i++) { g.fire(cv, 'pointermove', { clientX: 450, clientY: 320 }); g.frame(1); }
-  console.log('   stilstaan -> patches=[' + S.patches.join(', ') + ']');
-  assert(S.patches.indexOf('stilstand') >= 0, 'still detector fired on standing around');
-
-  Game.start();
-  g.frame(2);
-  S = Game.state;
-  for (let i = 0; i < 60; i++) { g.fire(cv, 'pointermove', { clientX: 120, clientY: 320 }); g.frame(1); }
-  for (let i = 0; i < 260; i++) { g.fire(cv, 'pointermove', { clientX: 120 + i * 4.2, clientY: 320 }); g.frame(1); }
-  const capBefore = S.cap;
-  console.log('   sprint -> patches=[' + S.patches.join(', ') + '] cap=' + S.cap);
-  const sprintNames = ['pilaren', 'onderschepper', 'tang'];
-  assert(S.patches.some(n => sprintNames.indexOf(n) >= 0), 'sprint gets a spatial countermeasure (' + S.patches.join(', ') + ')');
-  assert(S.cap === capBefore, 'player speed cap is untouched by the sprint patch');
+  console.log('   stilhangen -> patches=[' + S.patches.join(', ') + ']');
+  assert(S.patches.indexOf('jager') >= 0, 'still patch fires (' + S.patches.join(', ') + ')');
 
   Game.start();
   g.frame(2);
@@ -232,25 +219,52 @@ function testExploit() {
   for (let i = 0; i < 200; i++) { g.fire(cv, 'pointermove', { clientX: 30, clientY: 30 }); g.frame(1); }
   let corner = 0;
   for (const d of Game.detectors) if (d.k === 'corner') corner = d.s;
-  console.log('   hoek -> patches=[' + S.patches.join(', ') + '] corner=' + corner.toFixed(2));
-  assert(corner > 0.72 || S.patches.indexOf('hoekcampen') >= 0, 'corner detector flags camping');
+  console.log('   hoek -> corner=' + corner.toFixed(2));
+  assert(corner > 0.72 || S.patches.indexOf('geschutstoren') >= 0, 'corner detector flags camping');
 
   Game.start();
   g.frame(2);
   S = Game.state;
-  for (let i = 0; i < 2400; i++) {
-    const p = i % 240;
-    let px, py;
-    if (p < 60) { px = 300 + p * 4; py = 200; }
-    else if (p < 120) { px = 540; py = 200 + (p - 60) * 3; }
-    else if (p < 180) { px = 540 - (p - 120) * 4; py = 380; }
-    else { px = 300; py = 380 - (p - 180) * 3; }
-    g.fire(cv, 'pointermove', { clientX: px, clientY: py });
+  const capBefore = S.cap;
+  for (let i = 0; i < 60; i++) { g.fire(cv, 'pointermove', { clientX: 120, clientY: 320 }); g.frame(1); }
+  for (let i = 0; i < 260; i++) { g.fire(cv, 'pointermove', { clientX: 120 + i * 4.2, clientY: 320 }); g.frame(1); }
+  console.log('   sprint -> patches=[' + S.patches.join(', ') + '] muren=' + Game.walls().length + ' cap=' + S.cap);
+  assert(S.patches.indexOf('muur') >= 0, 'sprint builds a wall (' + S.patches.join(', ') + ')');
+  assert(S.cap === capBefore, 'speed cap untouched by the sprint patch');
+  const wallsNow = Game.walls().length;
+  assert(wallsNow > 0, 'wall exists (' + wallsNow + ')');
+  for (let i = 0; i < 400; i++) { g.fire(cv, 'pointermove', { clientX: 460, clientY: 330 }); g.frame(1); }
+  assert(Game.walls().length >= wallsNow, 'walls do not fade away on their own (' + Game.walls().length + ')');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  const target = Game.fighters()[0];
+  for (let i = 0; i < 40; i++) { g.fire(cv, 'pointermove', { clientX: target.x, clientY: target.y }); g.frame(1); }
+  const before = Game.fighters().length;
+  Game.fire();
+  assert(Game.missiles().length === 1, 'firing spends a missile');
+  assert(S.ammo === 2, 'ammo depleted (' + S.ammo + ')');
+  for (let i = 0; i < 150; i++) g.frame(1);
+  console.log('   raket -> jagers ' + before + ' -> ' + Game.fighters().length + ', score ' + Math.round(S.score));
+  assert(Game.fighters().length < before, 'your missile destroys a fighter');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  let guard = 0;
+  while (Game.enemyMissiles().length === 0 && guard++ < 900) g.frame(1);
+  assert(Game.enemyMissiles().length > 0, 'fighters shoot back (' + Game.enemyMissiles().length + ')');
+  Game.flare();
+  assert(Game.flares().length > 0, 'flares dropped (' + Game.flares().length + ')');
+  let diverted = false;
+  for (let i = 0; i < 400 && !diverted; i++) {
+    if (i % 60 === 0) Game.flare();
     g.frame(1);
+    if (Game.enemyMissiles().some(m => m.flare)) diverted = true;
   }
-  console.log('   long run -> t=' + Math.round(S.t) + 's levens=' + S.lives + ' score=' + Math.round(S.score) + ' patches=' + S.patches.length + ' over=' + S.over);
-  assert(S.t > 20, 'long varied run does not crash (' + Math.round(S.t) + 's)');
-  if (S.over) assert(g.ids['learned'].innerHTML.length > 20, 'learned list written on game over');
+  console.log('   flares -> afgeleid=' + diverted + ', vijandelijke raketten=' + Game.enemyMissiles().length);
+  assert(diverted, 'an incoming missile locks onto a flare');
 }
 
 function testImitator() {

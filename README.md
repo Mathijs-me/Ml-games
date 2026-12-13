@@ -11,17 +11,19 @@ Elk spel is één zelfstandig HTML-bestand: geen build, geen dependencies, geen 
 
 ## Exploit
 
-Je bent een stip in een arena, pakt orbs en ontwijkt jagers. Vijf signalen worden continu gemeten: randhangen, dezelfde baan rijden, hoekcampen, stilstand en de rechte sprint. Houdt er één 2,5 seconde aan, dan grijpt het spel in.
+Een luchtgevecht van bovenaf. Je vliegt, jagers jagen, en jullie schieten allebei raketten. Jij hebt flares: gooi ze en een inkomende raket pakt de flare in plaats van jou.
 
-Je snelheid raak je nooit kwijt — wat je kwijtraakt is ruimte:
+Vijf vliegpatronen worden continu gemeten: langs de rand hangen, je eigen rondje vliegen, in een hoek blijven, stilhangen en eindeloos rechtdoor knallen. Houdt er één 2,5 seconde aan, dan bouwt de AI er iets permanents tegen dat de rest van de run blijft staan:
 
-- **randhangen** → de randen komen onder spanning en stoten je terug
-- **dezelfde baan** → er verschijnt een jager in het midden van je eigen rondje
-- **hoekcampen** → hoeken worden tijdelijk verboden terrein
-- **stilstand** → er komt gezelschap
-- **rechte sprint** → om de beurt: **pilaren** in je baan, een **onderschepper** op de plek waar je heen wilde, of een **tang** van twee jagers naast je
+- **randveld** — de rand stoot je voortaan terug, schuilen kan er niet meer
+- **achtervolger** — een jager in het midden van je eigen rondje
+- **geschutstoren** — een toren in die hoek die je blijft beschieten
+- **jager** — stilhangen is afgelopen
+- **muur / onderschepper / tang** — je rechte lijn wordt dichtgebouwd, er hangt iemand waar je heen wilde, of je krijgt twee flanken
 
-Elke patch levert punten op. Herkent het model dezelfde truc opnieuw, dan gaat dat sneller dan de eerste keer. Bij game over zie je wat het over je heeft geleerd.
+Muren blokkeren jou én de raketten, maar je eigen raketten breken ze. **Je snelheid raak je nooit kwijt** — wat je kwijtraakt is ruimte.
+
+Besturing: vliegen met muis of vinger, raket met klik of spatie, flares met rechtermuisknop of F. Op een telefoon staan er twee knoppen rechtsonder.
 
 ## De Voorziener
 
@@ -46,7 +48,7 @@ Settings → Pages → *Deploy from branch* → `main` / root. Daarna:
 node test.js
 ```
 
-42 asserties over de spellen: alle vijf Exploit-detectoren vuren op het gedrag dat ze horen te herkennen, de sprintpatch raakt de snelheid niet aan, De Voorziener leert je aanvalbanden en voorspelt ze, staan op de voorspelling kost een hart, en de overlays worden gevuld bij game over.
+49 asserties over de spellen: alle vijf Exploit-detectoren vuren op het gedrag dat ze horen te herkennen, muren verdwijnen niet vanzelf, je raket haalt een jager neer, een inkomende raket pakt een flare, de sprintpatch raakt de snelheid niet aan, De Voorziener leert je aanvalbanden en voorspelt ze, en de overlays worden gevuld bij game over.
 
 ## Experimenten
 
