@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>De Spiegel — je tegenstander is jezelf, tien seconden terug</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#07090f;color:#dfe7f5;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #hud{position:fixed;inset:0;pointer-events:none;padding:14px 16px;
+    display:flex;flex-direction:column;justify-content:space-between}
+  .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .chip{background:rgba(12,17,28,.72);border:1px solid #1d2637;border-radius:10px;padding:8px 11px;
+    font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#7f8ea8;backdrop-filter:blur(6px)}
+  .chip b{display:block;font-size:19px;letter-spacing:0;color:#eef4ff;font-weight:600;margin-top:3px}
+  .chip.acc{border-color:#6b2b3a;color:#ff8fa0}
+  .chip.acc b{color:#ff5f6d}
+  #knowbar{height:4px;background:#141b28;border-radius:99px;margin-top:6px;overflow:hidden}
+  #knowfill{height:100%;width:0%;background:linear-gradient(90deg,#6ea8ff,#ff5f6d);transition:width .2s}
+  #tag{font-size:11px;color:#8b9ab4;background:rgba(12,17,28,.72);border:1px solid #1d2637;
+    border-radius:9px;padding:7px 10px;opacity:0;transition:opacity .25s;max-width:70vw}
+  #tag.on{opacity:1;border-color:#5a2a34;color:#ff8fa0}
+  .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;
+    background:radial-gradient(circle at 50% 40%,#0e1018f2,#05070bfa);z-index:5}
+  .ov.hide{display:none}
+  .card{width:100%;max-width:430px;background:#0a0f18;border:1px solid #1b2434;border-radius:18px;
+    padding:26px 24px;box-shadow:0 30px 90px #000b}
+  .card h1{font-size:26px;letter-spacing:-.02em;margin-bottom:8px}
+  .card h1 span{color:#ff5f6d}
+  .card p{font-size:13.5px;line-height:1.6;color:#93a1b8}
+  .card p+p{margin-top:9px}
+  .card .hi{color:#dfe7f5}
+  button.go{width:100%;margin-top:20px;padding:15px;border:0;border-radius:12px;cursor:pointer;
+    background:#ff5f6d;color:#1a0508;font-size:15px;font-weight:700;font-family:inherit;
+    transition:transform .1s,filter .15s}
+  button.go:active{transform:scale(.985)}
+  button.go:hover{filter:brightness(1.08)}
+  #final{display:flex;gap:16px;margin-top:14px}
+  #final div{flex:1}
+  #final small{display:block;font-size:10px;letter-spacing:.14em;color:#6b7a92;text-transform:uppercase}
+  #final strong{font-size:20px;color:#ff5f6d;font-family:ui-monospace,monospace}
+  #recap{margin-top:16px;border-top:1px solid #16202f;padding-top:13px;font-size:12.5px;color:#93a1b8;line-height:1.7}
+  #recap b{color:#ffd166}
+  @media (max-width:520px){
+    #hud>.row:first-child{flex-wrap:wrap;gap:6px}
+    .chip{flex:1 1 40%;padding:6px 9px;font-size:10px}
+    .chip b{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div class="row">
+    <div class="chip">score<b id="score">0</b></div>
+    <div class="chip">tijd<b id="time">0s</b></div>
+    <div class="chip acc">spiegel-zekerheid<b id="know">0%</b><div id="knowbar"><div id="knowfill"></div></div></div>
+    <div class="chip">levens<b id="lives">3</b></div>
+  </div>
+  <div class="row"><div id="tag" class="mono"></div><div></div></div>
+</div>
+
+<div id="intro" class="ov">
+  <div class="card">
+    <h1>DE <span>SPIEGEL</span></h1>
+    <p class="hi">Je tegenstander is jezelf, tien seconden terug. Het loopt jouw pad na en zoekt waar je heen gaat.</p>
+    <p>Hoe sneller en scherper jij speelt, hoe sneller en scherper de spiegel wordt. Je komt er niet vanaf door beter te worden — alleen door onvoorspelbaar te worden.</p>
+    <p style="color:#ff5f6d">Je oude spoor staat in beeld. Volg het niet.</p>
+    <button class="go" id="startBtn">Begin</button>
+  </div>
+</div>
+
+<div id="over" class="ov hide">
+  <div class="card">
+    <h1>Het wist het</h1>
+    <div id="final">
+      <div><small>score</small><strong id="fScore">0</strong></div>
+      <div><small>record</small><strong id="fBest">0</strong></div>
+      <div><small>overleefd</small><strong id="fTime">0s</strong></div>
+    </div>
+    <div id="recap"></div>
+    <button class="go" id="againBtn">Opnieuw</button>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+var elScore=document.getElementById('score'), elTime=document.getElementById('time'),
+    elKnow=document.getElementById('know'), elLives=document.getElementById('lives'),
+    elKnowFill=document.getElementById('knowfill'), elTag=document.getElementById('tag'),
+    ovIntro=document.getElementById('intro'), ovOver=document.getElementById('over'),
+    elRecap=document.getElementById('recap'), elFScore=document.getElementById('fScore'),
+    elFBest=document.getElementById('fBest'), elFTime=document.getElementById('fTime');
+
+var W=0,H=0,DPR=1,M=16;
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  var r=cv.getBoundingClientRect();
+  W=Math.max(300,Math.round(r.width||window.innerWidth));
+  H=Math.max(300,Math.round(r.height||window.innerHeight));
+  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+
+var ptr={x:0,y:0,on:false};
+cv.addEventListener('pointermove',function(e){
+  var r=cv.getBoundingClientRect(); ptr.x=e.clientX-r.left; ptr.y=e.clientY-r.top; ptr.on=true;
+});
+cv.addEventListener('pointerdown',function(e){
+  var r=cv.getBoundingClientRect(); ptr.x=e.clientX-r.left; ptr.y=e.clientY-r.top; ptr.on=true;
+  if(e.pointerType!=='mouse') e.preventDefault();
+});
+cv.addEventListener('pointerleave',function(){ ptr.on=false; });
+
+var DELAY=10;
+var P={x:0,y:0,vx:0,vy:0,r:11};
+var MIR={x:0,y:0,vx:0,vy:0,r:12};
+var hist=[],orbs=[];
+var S={on:false,over:false,t:0,score:0,lives:3,inv:0,shake:0,know:0,avgSpd:0,predX:0,predY:0,cap:305};
+var best=0,bestT=0;
+try{
+  best=parseFloat(localStorage.getItem('spiegel.best')||'0')||0;
+  bestT=parseFloat(localStorage.getItem('spiegel.bestT')||'0')||0;
+}catch(err){}
+
+function addOrb(){
+  for(var i=0;i<50;i++){
+    var x=M+40+Math.random()*(W-2*M-80), y=M+40+Math.random()*(H-2*M-80);
+    if(Math.hypot(P.x-x,P.y-y)<100) continue;
+    if(Math.hypot(MIR.x-x,MIR.y-y)<80) continue;
+    var ok=true;
+    for(var j=0;j<orbs.length;j++) if(Math.hypot(orbs[j].x-x,orbs[j].y-y)<80) ok=false;
+    if(ok){ orbs.push({x:x,y:y,r:7,ph:Math.random()*6.28}); return; }
+  }
+  orbs.push({x:M+40+Math.random()*(W-2*M-80),y:M+40+Math.random()*(H-2*M-80),r:7,ph:0});
+}
+
+function reset(){
+  P.x=W*0.28; P.y=H*0.5; P.vx=0; P.vy=0;
+  MIR.x=W*0.72; MIR.y=H*0.5; MIR.vx=0; MIR.vy=0;
+  hist=[]; orbs=[];
+  S.on=true; S.over=false; S.t=0; S.score=0; S.lives=3; S.inv=0; S.shake=0;
+  S.know=0; S.avgSpd=0; S.cap=305;
+  for(var i=0;i<3;i++) addOrb();
+  elLives.textContent='3';
+  elTag.classList.remove('on');
+  ovIntro.classList.add('hide'); ovOver.classList.add('hide');
+}
+
+function ghostAt(targetT){
+  if(!hist.length) return {x:P.x,y:P.y};
+  var lo=0,hi=hist.length-1;
+  if(targetT<=hist[0].t) return hist[0];
+  if(targetT>=hist[hi].t) return hist[hi];
+  while(lo<hi){
+    var mid=(lo+hi)>>1;
+    if(hist[mid].t<targetT) lo=mid+1; else hi=mid;
+  }
+  return hist[lo];
+}
+
+function update(dt){
+  S.t+=dt;
+  if(S.inv>0) S.inv-=dt;
+  if(S.shake>0) S.shake=Math.max(0,S.shake-dt*3);
+
+  if(ptr.on){
+    var dx=ptr.x-P.x, dy=ptr.y-P.y, dl=Math.hypot(dx,dy);
+    var want=Math.min(1,dl/55);
+    if(dl>0.5){ P.vx+=(dx/dl)*1900*want*dt; P.vy+=(dy/dl)*1900*want*dt; }
+    if(dl<10){ var dmp=Math.pow(0.0007,dt); P.vx*=dmp; P.vy*=dmp; }
+  } else {
+    P.vx*=Math.pow(0.03,dt); P.vy*=Math.pow(0.03,dt);
+  }
+  var sp=Math.hypot(P.vx,P.vy);
+  if(sp>S.cap){ P.vx=P.vx/sp*S.cap; P.vy=P.vy/sp*S.cap; }
+  P.x+=P.vx*dt; P.y+=P.vy*dt;
+  if(P.x<M+P.r){ P.x=M+P.r; P.vx=Math.abs(P.vx)*0.35; }
+  if(P.x>W-M-P.r){ P.x=W-M-P.r; P.vx=-Math.abs(P.vx)*0.35; }
+  if(P.y<M+P.r){ P.y=M+P.r; P.vy=Math.abs(P.vy)*0.35; }
+  if(P.y>H-M-P.r){ P.y=H-M-P.r; P.vy=-Math.abs(P.vy)*0.35; }
+
+  S.avgSpd=S.avgSpd*0.97+sp*0.03;
+
+  hist.push({x:P.x,y:P.y,t:S.t});
+  while(hist.length&&hist[0].t<S.t-DELAY-0.6) hist.shift();
+
+  var g=ghostAt(S.t-DELAY);
+
+  S.predX=P.x+P.vx*0.38;
+  S.predY=P.y+P.vy*0.38;
+  var perr=Math.hypot(S.predX-g.x,S.predY-g.y);
+  var acc=0;
+  if(hist.length>60){
+    var pv=ghostAt(S.t-DELAY-0.25);
+    acc=1-Math.min(1,Math.hypot(g.x-pv.x,g.y-pv.y)/140);
+  }
+  S.know=Math.max(0,Math.min(1,acc*0.55+Math.max(0,Math.min(1,1-perr/320))*0.45));
+
+  var lead=0.25+0.55*S.know;
+  var tx=g.x+(S.predX-g.x)*lead;
+  var ty=g.y+(S.predY-g.y)*lead;
+
+  var mdx=tx-MIR.x, mdy=ty-MIR.y, mdl=Math.hypot(mdx,mdy)||1;
+  var mspeed=Math.min(S.cap*0.86, 78+S.avgSpd*0.78+S.t*1.1);
+  MIR.vx=MIR.vx*0.90+((mdx/mdl)*mspeed)*0.10;
+  MIR.vy=MIR.vy*0.90+((mdy/mdl)*mspeed)*0.10;
+  MIR.x+=MIR.vx*dt; MIR.y+=MIR.vy*dt;
+  if(MIR.x<M+MIR.r)MIR.x=M+MIR.r; if(MIR.x>W-M-MIR.r)MIR.x=W-M-MIR.r;
+  if(MIR.y<M+MIR.r)MIR.y=M+MIR.r; if(MIR.y>H-M-MIR.r)MIR.y=H-M-MIR.r;
+
+  if(Math.hypot(MIR.x-P.x,MIR.y-P.y)<MIR.r+P.r-2) hit();
+
+  for(var o=orbs.length-1;o>=0;o--){
+    var ob=orbs[o]; ob.ph+=dt*2.4;
+    if(Math.hypot(ob.x-P.x,ob.y-P.y)<ob.r+P.r+4){
+      orbs.splice(o,1); S.score+=10; addOrb();
+    }
+  }
+
+  S.score+=dt*1.2;
+
+  if(S.know>0.62){
+    elTag.classList.add('on');
+    elTag.textContent='spiegel voorspelt je beweging \u2014 '+Math.round(S.know*100)+'%';
+  } else {
+    elTag.classList.remove('on');
+  }
+
+  elScore.textContent=String(Math.round(S.score));
+  elTime.textContent=Math.round(S.t)+'s';
+  elKnow.textContent=Math.round(S.know*100)+'%';
+  elKnowFill.style.width=(S.know*100)+'%';
+  elLives.textContent=String(Math.max(0,S.lives));
+}
+
+function hit(){
+  if(S.inv>0) return;
+  S.lives--; S.inv=1.4; S.shake=1;
+  var ax=P.x-MIR.x, ay=P.y-MIR.y, al=Math.hypot(ax,ay)||1;
+  P.vx+=ax/al*420; P.vy+=ay/al*420;
+  if(S.lives<=0) gameOver();
+}
+
+function gameOver(){
+  S.on=false; S.over=true;
+  var sc=Math.round(S.score);
+  if(sc>best){ best=sc; try{ localStorage.setItem('spiegel.best',String(best)); }catch(err){} }
+  if(S.t>bestT){ bestT=S.t; try{ localStorage.setItem('spiegel.bestT',String(bestT)); }catch(err){} }
+  elFScore.textContent=String(sc);
+  elFBest.textContent=String(Math.round(best));
+  elFTime.textContent=Math.round(S.t)+'s';
+  var verdict;
+  if(S.know>0.72) verdict='Ik wist waar je heen ging. Je veranderde te weinig van richting.';
+  else if(S.know>0.45) verdict='Ik had je half door. Er zat beweging in, maar niet genoeg.';
+  else verdict='Je was me te snel af. Ik kwam niet verder dan gokken.';
+  elRecap.innerHTML=verdict+'<br><br>Spiegel-zekerheid: <b>'+Math.round(S.know*100)+'%</b> \u00b7 jouw gemiddelde snelheid: <b>'+Math.round(S.avgSpd)+'</b> px/s<br>De spiegel liep <b>'+DELAY+' seconden</b> achter op je eigen spoor.';
+  ovOver.classList.remove('hide');
+}
+
+function draw(){
+  var sx=S.shake>0?(Math.random()-0.5)*10*S.shake:0;
+  var sy=S.shake>0?(Math.random()-0.5)*10*S.shake:0;
+  ctx.setTransform(DPR,0,0,DPR,sx*DPR,sy*DPR);
+  ctx.fillStyle='#07090f'; ctx.fillRect(-30,-30,W+60,H+60);
+
+  ctx.strokeStyle='#101827'; ctx.lineWidth=1;
+  for(var gx=M;gx<W-M;gx+=46){ ctx.beginPath(); ctx.moveTo(gx,M); ctx.lineTo(gx,H-M); ctx.stroke(); }
+  for(var gy=M;gy<H-M;gy+=46){ ctx.beginPath(); ctx.moveTo(M,gy); ctx.lineTo(W-M,gy); ctx.stroke(); }
+
+  var cutoff=S.t-DELAY;
+  ctx.lineWidth=1.6;
+  ctx.strokeStyle='rgba(255,95,109,.30)';
+  ctx.beginPath();
+  var started=false;
+  for(var i=0;i<hist.length;i++){
+    if(hist[i].t>cutoff) break;
+    if(!started){ ctx.moveTo(hist[i].x,hist[i].y); started=true; }
+    else ctx.lineTo(hist[i].x,hist[i].y);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle='#1b2536'; ctx.lineWidth=1.5;
+  ctx.strokeRect(M,M,W-2*M,H-2*M);
+
+  for(var o=0;o<orbs.length;o++){
+    var ob=orbs[o], pul=1+Math.sin(ob.ph)*0.16;
+    ctx.beginPath(); ctx.arc(ob.x,ob.y,ob.r*3*pul,0,6.2832);
+    ctx.fillStyle='rgba(78,242,192,.10)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ob.x,ob.y,ob.r*pul,0,6.2832);
+    ctx.fillStyle='#4ef2c0'; ctx.fill();
+  }
+
+  if(S.on){
+    ctx.beginPath();
+    ctx.setLineDash([4,5]);
+    ctx.moveTo(MIR.x,MIR.y);
+    ctx.lineTo(S.predX,S.predY);
+    ctx.strokeStyle='rgba(255,95,109,.35)'; ctx.lineWidth=1.2; ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath(); ctx.arc(S.predX,S.predY,9,0,6.2832);
+    ctx.strokeStyle='rgba(255,95,109,.55)'; ctx.lineWidth=1.4; ctx.stroke();
+
+    ctx.beginPath(); ctx.arc(MIR.x,MIR.y,MIR.r+13,0,6.2832);
+    ctx.fillStyle='rgba(255,95,109,.12)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(MIR.x,MIR.y,MIR.r,0,6.2832);
+    ctx.fillStyle='#ff5f6d'; ctx.fill();
+
+    if(!(S.inv>0&&Math.floor(S.inv*13)%2===0)){
+      ctx.beginPath(); ctx.arc(P.x,P.y,P.r+12,0,6.2832);
+      ctx.fillStyle='rgba(110,168,255,.15)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(P.x,P.y,P.r,0,6.2832);
+      ctx.fillStyle='#6ea8ff'; ctx.fill();
+    }
+  }
+}
+
+var last=0;
+function frame(ts){
+  if(!last) last=ts;
+  var dt=Math.min(0.05,(ts-last)/1000); last=ts;
+  if(S.on) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function start(){ resize(); reset(); }
+
+document.getElementById('startBtn').addEventListener('click',start);
+document.getElementById('againBtn').addEventListener('click',start);
+window.addEventListener('resize',resize);
+
+resize(); reset(); S.on=false;
+ovIntro.classList.remove('hide');
+requestAnimationFrame(frame);
+
+window.SpiegelGame={state:S,start:start,update:update,ghost:ghostAt,hist:function(){return hist;}};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+function makeClassList(el) {
+  return {
+    add(c) { el._cls.add(c); },
+    remove(c) { el._cls.delete(c); },
+    contains(c) { return el._cls.has(c); },
+    toggle(c) { el._cls.has(c) ? el._cls.delete(c) : el._cls.add(c); }
+  };
+}
+
+function makeEl(tag) {
+  const el = {
+    tagName: (tag || 'div').toUpperCase(),
+    className: '',
+    children: [],
+    parent: null,
+    _cls: new Set(),
+    _h: {},
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {} },
+    textContent: '',
+    innerHTML: '',
+    width: 0,
+    height: 0,
+    getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 640, right: 900, bottom: 640 }; },
+    addEventListener(t, f) { (el._h[t] = el._h[t] || []).push(f); },
+    removeEventListener() {},
+    appendChild(c) { el.children.push(c); c.parent = el; return c; },
+    matches(sel) {
+      if (sel.charAt(0) !== '.') return false;
+      return (' ' + el.className + ' ').indexOf(' ' + sel.slice(1) + ' ') >= 0;
+    },
+    closest(sel) {
+      let n = el;
+      while (n) {
+        if (n.matches && n.matches(sel)) return n;
+        n = n.parent;
+      }
+      return null;
+    },
+    getContext() { return makeCtx(); }
+  };
+  el.classList = makeClassList(el);
+  return el;
+}
+
+function makeCtx() {
+  const store = {};
+  return new Proxy(store, {
+    get(t, k) {
+      if (k in t) return t[k];
+      const f = function () {};
+      t[k] = f;
+      return f;
+    },
+    set(t, k, v) { t[k] = v; return true; }
+  });
+}
+
+function fire(el, type, evt) {
+  const hs = (el._h && el._h[type]) || [];
+  for (const h of hs) h(Object.assign({ type, preventDefault() {}, target: el, pointerType: 'mouse' }, evt || {}));
+}
+
+function bundle(file) {
+  const html = fs.readFileSync(path.join(__dirname, file), 'utf8');
+  const m = html.match(/<script>([\s\S]*?)<\/script>/);
+  if (!m) throw new Error('no inline script in ' + file);
+  return m[1];
+}
+
+function boot(file) {
+  const ids = {};
+  const document = {
+    getElementById(id) {
+      if (!ids[id]) { ids[id] = makeEl('div'); ids[id].id = id; }
+      return ids[id];
+    },
+    createElement(tag) { return makeEl(tag); },
+    addEventListener() {},
+    body: makeEl('body')
+  };
+
+  let T = 0;
+  const timers = [];
+  let timerId = 1;
+  const rafQ = [];
+
+  const sandbox = {
+    console,
+    document,
+    performance: { now: () => T },
+    localStorage: {
+      _d: {},
+      getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+      setItem(k, v) { this._d[k] = String(v); },
+      removeItem(k) { delete this._d[k]; }
+    },
+    setTimeout(fn, ms) { const id = timerId++; timers.push({ id, at: T + (ms || 0), fn }); return id; },
+    clearTimeout(id) { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1); },
+    requestAnimationFrame(fn) { rafQ.push(fn); return rafQ.length; },
+    cancelAnimationFrame() {},
+    devicePixelRatio: 1,
+    innerWidth: 900,
+    innerHeight: 640,
+    Math, Date, JSON, Object, Array, String, Number, Boolean, Error, Proxy, isNaN, parseInt, parseFloat
+  };
+  sandbox._wh = {};
+  sandbox.addEventListener = function (t, f) { (sandbox._wh[t] = sandbox._wh[t] || []).push(f); };
+  sandbox.removeEventListener = function () {};
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  sandbox.navigator = { userAgent: 'node' };
+  sandbox.document.defaultView = sandbox;
+
+  vm.createContext(sandbox);
+  vm.runInContext(bundle(file), sandbox, { filename: file });
+
+  function advance(ms) {
+    const target = T + ms;
+    let guard = 0;
+    while (guard++ < 200000) {
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers[0];
+      if (next && next.at <= target) {
+        timers.shift();
+        T = Math.max(T, next.at);
+        next.fn();
+        continue;
+      }
+      T = target;
+      break;
+    }
+    T = target;
+  }
+
+  function frame(steps, dtms) {
+    dtms = dtms || 16.7;
+    for (let i = 0; i < steps; i++) {
+      const q = rafQ.splice(0, rafQ.length);
+      T += dtms;
+      for (const fn of q) fn(T);
+    }
+  }
+
+  function fireWindow(type, evt) {
+    const hs = sandbox._wh[type] || [];
+    for (const h of hs) h(Object.assign({ type, preventDefault() {} }, evt || {}));
+  }
+
+  return { sandbox, document, ids, advance, frame, fire, fireWindow, now: () => T };
+}
+
+function assert(cond, msg) {
+  if (!cond) { console.error('FAIL: ' + msg); process.exitCode = 1; throw new Error('assert: ' + msg); }
+  console.log('ok  - ' + msg);
+}
+
+module.exports = { boot, fire, makeEl, assert };
+
+if (require.main === module) runAll();
+
+function runAll() {
+  testExploit();
+  testImitator();
+  testSpiegel();
+  console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nall tests passed');
+}
+
+function testExploit() {
+  console.log('\n== exploit.html ==');
+  const g = boot('exploit.html');
+  const cv = g.ids['cv'];
+  const Game = g.sandbox.window.ExploitGame;
+  assert(!!Game, 'game object exposed');
+
+  Game.start();
+  g.frame(2);
+  let S = Game.state;
+  assert(S.on === true, 'game running after start');
+
+  for (let i = 0; i < 40; i++) { g.fire(cv, 'pointermove', { clientX: 200, clientY: 20 }); g.frame(1); }
+  for (let i = 0; i < 260; i++) {
+    g.fire(cv, 'pointermove', { clientX: 200 + Math.min(560, i * 2.4), clientY: 20 });
+    g.frame(1);
+  }
+  console.log('   wall-hug -> patches=[' + S.patches.join(', ') + '] levens=' + S.lives + ' pred=' + g.ids['pred'].textContent);
+  assert(S.patches.length > 0, 'edge detector fired (' + S.patches.join(', ') + ')');
+  assert(S.lives > 0, 'player survived the telegraph (' + S.lives + ' levens)');
+  assert(S.score > 0, 'score accumulated (' + Math.round(S.score) + ')');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  let ang = 1.2;
+  for (let i = 0; i < 520; i++) {
+    ang += 0.032;
+    g.fire(cv, 'pointermove', { clientX: 450 + Math.cos(ang) * 105, clientY: 320 + Math.sin(ang) * 105 });
+    g.frame(1);
+  }
+  const det = {};
+  for (const d of Game.detectors) det[d.k] = +d.s.toFixed(2);
+  console.log('   circling -> patches=[' + S.patches.join(', ') + '] krachten=' + JSON.stringify(det) + ' levens=' + S.lives);
+  assert(S.patches.indexOf('dezelfde baan') >= 0, 'circle detector fired on looping movement');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  for (let i = 0; i < 240; i++) { g.fire(cv, 'pointermove', { clientX: 450, clientY: 320 }); g.frame(1); }
+  console.log('   stilstaan -> patches=[' + S.patches.join(', ') + ']');
+  assert(S.patches.indexOf('stilstand') >= 0, 'still detector fired on standing around');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  for (let i = 0; i < 60; i++) { g.fire(cv, 'pointermove', { clientX: 120, clientY: 320 }); g.frame(1); }
+  for (let i = 0; i < 260; i++) { g.fire(cv, 'pointermove', { clientX: 120 + i * 4.2, clientY: 320 }); g.frame(1); }
+  console.log('   sprint -> patches=[' + S.patches.join(', ') + ']');
+  assert(S.patches.indexOf('rechte sprint') >= 0, 'line detector fired on a flat-out sprint');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  for (let i = 0; i < 200; i++) { g.fire(cv, 'pointermove', { clientX: 30, clientY: 30 }); g.frame(1); }
+  let corner = 0;
+  for (const d of Game.detectors) if (d.k === 'corner') corner = d.s;
+  console.log('   hoek -> patches=[' + S.patches.join(', ') + '] corner=' + corner.toFixed(2));
+  assert(corner > 0.72 || S.patches.indexOf('hoekcampen') >= 0, 'corner detector flags camping');
+
+  Game.start();
+  g.frame(2);
+  S = Game.state;
+  for (let i = 0; i < 2400; i++) {
+    const p = i % 240;
+    let px, py;
+    if (p < 60) { px = 300 + p * 4; py = 200; }
+    else if (p < 120) { px = 540; py = 200 + (p - 60) * 3; }
+    else if (p < 180) { px = 540 - (p - 120) * 4; py = 380; }
+    else { px = 300; py = 380 - (p - 180) * 3; }
+    g.fire(cv, 'pointermove', { clientX: px, clientY: py });
+    g.frame(1);
+  }
+  console.log('   long run -> t=' + Math.round(S.t) + 's levens=' + S.lives + ' score=' + Math.round(S.score) + ' patches=' + S.patches.length + ' over=' + S.over);
+  assert(S.t > 20, 'long varied run does not crash (' + Math.round(S.t) + 's)');
+  if (S.over) assert(g.ids['learned'].innerHTML.length > 20, 'learned list written on game over');
+}
+
+function testImitator() {
+  console.log('\n== imitator.html ==');
+  const g = boot('imitator.html');
+  const game = g.sandbox.window.ImitatorGame;
+  assert(!!game, 'game object exposed');
+  game.start();
+  const S = game.state;
+  assert(S.phase === 'free', 'starts in free phase');
+
+  const taps = [0, 4, 8, 2, 6];
+  for (const t of taps) { game.tap(t); g.advance(240); }
+  assert(S.free.length === 5, 'collected five free taps');
+  assert(game.model().pairs > 0, 'model learned transitions (' + game.model().pairs + ')');
+
+  g.advance(1200);
+  assert(S.seq.length === 5, 'sequence seeded from player taps (len ' + S.seq.length + ')');
+  assert(S.phase === 'show' || S.phase === 'input', 'playback started (' + S.phase + ')');
+
+  g.advance(12000);
+  assert(S.phase === 'input', 'now waiting for input (' + S.phase + ')');
+
+  const seq = S.seq.slice();
+  for (const p of seq) { game.tap(p); g.advance(300); }
+  assert(S.score > 0, 'scored a round (' + S.score + ')');
+  g.advance(3000);
+  assert(S.seq.length >= 6, 'sequence grew (' + S.seq.length + ')');
+
+  g.advance(20000);
+  if (S.phase === 'input') {
+    game.tap((S.seq[S.idx] + 4) % 9);
+    g.advance(100);
+    assert(S.phase === 'over', 'wrong tap ends the run');
+    assert(g.ids['recap'].innerHTML.length > 20, 'recap written to overlay');
+  } else {
+    assert(S.phase === 'show', 'still replaying, no crash');
+  }
+  console.log('   score=' + S.score + ' len=' + S.seq.length + ' phase=' + S.phase);
+}
+
+function testSpiegel() {
+  console.log('\n== spiegel.html ==');
+  const g = boot('spiegel.html');
+  const cv = g.ids['cv'];
+  const game = g.sandbox.window.SpiegelGame;
+  assert(!!game, 'game object exposed');
+  game.start();
+  g.frame(2);
+  const S = game.state;
+  assert(S.on === true, 'game running after start');
+
+  for (let i = 0; i < 300; i++) {
+    g.fire(cv, 'pointermove', { clientX: 450 + Math.sin(i / 30) * 260, clientY: 320 + Math.cos(i / 30) * 180 });
+    g.frame(1);
+  }
+  assert(game.hist().length > 100, 'movement history recorded (' + game.hist().length + ' samples)');
+  assert(S.know >= 0 && S.know <= 1, 'confidence in range (' + S.know.toFixed(2) + ')');
+  assert(S.t > 4, 'clock advanced');
+
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  let tgt = { x: 450, y: 320 };
+  for (let i = 0; i < 1500; i++) {
+    if (i % 24 === 0) tgt = { x: 120 + rnd() * 660, y: 100 + rnd() * 440 };
+    g.fire(cv, 'pointermove', { clientX: tgt.x, clientY: tgt.y });
+    g.frame(1);
+  }
+  assert(S.t > 20, 'long run without exception (' + Math.round(S.t) + 's)');
+  assert(game.hist().length < 1200, 'history pruned to the delay window (' + game.hist().length + ')');
+  console.log('   lives=' + S.lives + ' know=' + Math.round(S.know * 100) + '% over=' + S.over);
+  if (S.over) {
+    assert(g.ids['recap'].innerHTML.length > 20, 'recap written on game over');
+  }
+}
