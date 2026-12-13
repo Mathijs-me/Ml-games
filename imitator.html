@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>De Imitator — versla je eigen gewoontes</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#07090f;color:#dfe7f5;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:16px;gap:14px;min-height:100dvh}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  #top{display:flex;gap:8px;width:min(78vw,52vh,380px)}
+  .chip{flex:1;background:rgba(12,17,28,.8);border:1px solid #1d2637;border-radius:10px;
+    padding:7px 9px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#7f8ea8;text-align:center}
+  .chip b{display:block;font-size:17px;letter-spacing:0;color:#eef4ff;font-weight:600;margin-top:2px;font-family:ui-monospace,monospace}
+  .chip.acc b{color:#c4a2ff}
+  #status{height:20px;font-size:13px;color:#8b9ab4;text-align:center;letter-spacing:.02em}
+  #status b{color:#c4a2ff}
+  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+    width:min(78vw,52vh,380px);aspect-ratio:1}
+  .pad{position:relative;border-radius:16px;border:1.5px solid #1d2637;background:#0c1220;
+    cursor:pointer;transition:transform .07s,background .09s,box-shadow .12s,border-color .12s;
+    display:flex;align-items:center;justify-content:center;font-size:20px;color:#2d3b52;
+    user-select:none;touch-action:manipulation}
+  .pad:active{transform:scale(.965)}
+  .pad.lit{transform:scale(.97);color:#04060a;font-weight:700}
+  .pad.correct{border-color:#4ef2c0}
+  .pad.wrong{border-color:#ff5f6d;background:#2a0f14}
+  #foot{width:min(78vw,52vh,380px);font-size:11.5px;color:#6b7a92;line-height:1.5;
+    border-top:1px solid #131c29;padding-top:10px}
+  #habits{min-height:16px}
+  #habits div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  #habits b{color:#c4a2ff;font-weight:600;font-family:ui-monospace,monospace}
+  .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;
+    background:radial-gradient(circle at 50% 40%,#0e1220f5,#05070bfa);z-index:5}
+  .ov.hide{display:none}
+  .card{width:100%;max-width:430px;background:#0a0f18;border:1px solid #1b2434;border-radius:18px;
+    padding:26px 24px;box-shadow:0 30px 90px #000b}
+  .card h1{font-size:26px;letter-spacing:-.02em;margin-bottom:8px}
+  .card h1 span{color:#c4a2ff}
+  .card p{font-size:13.5px;line-height:1.6;color:#93a1b8}
+  .card p+p{margin-top:9px}
+  .card .hi{color:#dfe7f5}
+  button.go{width:100%;margin-top:20px;padding:15px;border:0;border-radius:12px;cursor:pointer;
+    background:#c4a2ff;color:#120a20;font-size:15px;font-weight:700;font-family:inherit;
+    transition:transform .1s,filter .15s}
+  button.go:active{transform:scale(.985)}
+  button.go:hover{filter:brightness(1.08)}
+  #recap{margin-top:16px;border-top:1px solid #16202f;padding-top:13px;font-size:12.5px;color:#93a1b8;line-height:1.7}
+  #recap b{color:#ffd166}
+  #mute{position:fixed;top:12px;right:12px;background:rgba(12,17,28,.8);border:1px solid #1d2637;
+    color:#7f8ea8;border-radius:9px;padding:7px 10px;font-size:11px;cursor:pointer;font-family:inherit;
+    letter-spacing:.06em;text-transform:uppercase;z-index:6}
+</style>
+</head>
+<body>
+
+<button id="mute">geluid aan</button>
+
+<div id="top">
+  <div class="chip acc">score<b id="score">0</b></div>
+  <div class="chip">lengte<b id="len">0</b></div>
+  <div class="chip">voorspelbaar<b id="pred">0%</b></div>
+</div>
+
+<div id="status">—</div>
+<div id="grid"></div>
+<div id="foot">
+  <div id="habits">nog geen gewoontes gezien</div>
+</div>
+
+<div id="intro" class="ov">
+  <div class="card">
+    <h1>DE <span>IMITATOR</span></h1>
+    <p class="hi">Tik eerst vijf keer vrij. Daarna speelt het spel jouw tikken terug — en breidt ze uit met wat jij waarschijnlijk als volgende zou doen.</p>
+    <p>Het enige dat je moet doen is het nadoen. Dat klinkt makkelijk tot je tegen je eigen gewoontes speelt: hoe voorspelbaarder je bent, hoe sneller de reeks groeit.</p>
+    <p style="color:#c4a2ff">Je kunt alleen winnen door jezelf oninteressant te maken voor het model.</p>
+    <button class="go" id="startBtn">Begin</button>
+  </div>
+</div>
+
+<div id="over" class="ov hide">
+  <div class="card">
+    <h1>Ik had je door</h1>
+    <div id="recap"></div>
+    <button class="go" id="againBtn">Opnieuw</button>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var GLYPH=['\u2196','\u2191','\u2197','\u2190','\u25CF','\u2192','\u2199','\u2193','\u2198'];
+var COLORS=[[110,168,255],[126,231,255],[78,242,192],[196,162,255],[255,209,102],
+            [255,138,180],[255,95,109],[160,255,140],[200,210,230]];
+
+var grid=document.getElementById('grid'), pads=[];
+for(var i=0;i<9;i++){
+  var d=document.createElement('div');
+  d.className='pad'; d.dataset.i=String(i);
+  d.textContent=GLYPH[i];
+  d.style.setProperty('--c','rgb('+COLORS[i].join(',')+')');
+  grid.appendChild(d); pads.push(d);
+}
+
+var elScore=document.getElementById('score'), elLen=document.getElementById('len'),
+    elPred=document.getElementById('pred'), elStatus=document.getElementById('status'),
+    elHabits=document.getElementById('habits'), ovIntro=document.getElementById('intro'),
+    ovOver=document.getElementById('over'), elRecap=document.getElementById('recap'),
+    btnMute=document.getElementById('mute');
+
+var trans=[], pairs=0;
+function resetModel(){
+  trans=[]; for(var a=0;a<9;a++){ var row=[]; for(var b=0;b<9;b++) row.push(0); trans.push(row); }
+  pairs=0; intervals=[];
+}
+var intervals=[];
+
+function learn(a,b,w){
+  if(a<0||b<0||a>8||b>8) return;
+  var k=w||1;
+  trans[a][b]+=k; pairs+=k;
+}
+function decay(){
+  for(var a=0;a<9;a++) for(var b=0;b<9;b++) trans[a][b]*=0.985;
+}
+
+function predictability(){
+  var ent=0,rows=0;
+  for(var a=0;a<9;a++){
+    var s=0,b;
+    for(b=0;b<9;b++) s+=trans[a][b];
+    if(s<1.5) continue;
+    rows++;
+    for(b=0;b<9;b++){ if(trans[a][b]>0){ var p=trans[a][b]/s; ent-=p*(Math.log(p)/Math.LN2); } }
+  }
+  if(!rows) return 0;
+  return Math.max(0,Math.min(1,1-(ent/rows)/3.17));
+}
+
+function nextPad(last){
+  var row=trans[last],s=0,i;
+  for(i=0;i<9;i++) s+=row[i];
+  var conf=Math.min(0.86,s/24);
+  if(s>0&&Math.random()<conf){
+    var bi=0,bv=-1;
+    for(i=0;i<9;i++) if(row[i]>bv){ bv=row[i]; bi=i; }
+    return bi;
+  }
+  if(s>0){
+    var r=Math.random()*s,acc=0;
+    for(i=0;i<9;i++){ acc+=row[i]; if(acc>=r) return i; }
+  }
+  var cand=Math.floor(Math.random()*9);
+  if(cand===last) cand=(cand+1+Math.floor(Math.random()*8))%9;
+  return cand;
+}
+
+var S={score:0,round:0,seq:[],phase:'idle',idx:0,runId:0,free:[],lastT:0,tapStart:0};
+var best=0;
+try{ best=parseInt(localStorage.getItem('imitator.best')||'0',10)||0; }catch(err){ best=0; }
+
+var sound=true, actx=null;
+btnMute.addEventListener('click',function(){
+  sound=!sound; btnMute.textContent=sound?'geluid aan':'geluid uit';
+});
+function blip(i,dur){
+  if(!sound) return;
+  try{
+    if(!actx){ var C=window.AudioContext||window.webkitAudioContext; if(!C) return; actx=new C(); }
+    if(actx.state==='suspended') actx.resume();
+    var o=actx.createOscillator(), g=actx.createGain();
+    o.type='sine'; o.frequency.value=196+Math.pow(2,i/4.2)*46;
+    g.gain.value=0.0001;
+    o.connect(g); g.connect(actx.destination);
+    var t0=actx.currentTime;
+    g.gain.exponentialRampToValueAtTime(0.09,t0+0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+(dur||0.16));
+    o.start(t0); o.stop(t0+(dur||0.16)+0.02);
+  }catch(err){}
+}
+
+function setStatus(html){ elStatus.innerHTML=html; }
+
+function flashDur(){
+  var base=Math.max(132,300-S.round*11);
+  var med=medianInterval();
+  if(med>0) base+=Math.max(-40,Math.min(90,(med-380)*0.22));
+  return base;
+}
+function gapDur(){ return Math.max(78,150-S.round*4); }
+function medianInterval(){
+  if(!intervals.length) return 0;
+  var a=intervals.slice().sort(function(x,y){return x-y;});
+  return a[Math.floor(a.length/2)];
+}
+
+function lit(i,on){
+  var p=pads[i];
+  if(on){
+    p.classList.add('lit');
+    p.style.background='rgb('+COLORS[i].join(',')+')';
+    p.style.boxShadow='0 0 0 2px rgb('+COLORS[i].join(',')+'),0 0 42px -8px rgb('+COLORS[i].join(',')+')';
+    p.style.color='#04060a';
+  } else {
+    p.classList.remove('lit');
+    p.style.background='';
+    p.style.boxShadow='';
+    p.style.color='';
+  }
+}
+
+function clearAll(){
+  for(var i=0;i<9;i++){ lit(i,false); pads[i].classList.remove('correct','wrong'); }
+}
+
+function playback(){
+  var my=++S.runId;
+  S.phase='show';
+  clearAll();
+  setStatus('kijk \u2014 <b>'+S.seq.length+'</b> stappen');
+  var i=0, fd=flashDur(), gd=gapDur();
+  function step(){
+    if(my!==S.runId) return;
+    if(i>=S.seq.length){
+      S.phase='input'; S.idx=0; S.tapStart=performance.now();
+      setStatus('jouw beurt');
+      return;
+    }
+    var p=S.seq[i];
+    lit(p,true); blip(p,Math.min(0.2,fd/1000*0.8));
+    setTimeout(function(){
+      if(my!==S.runId) return;
+      lit(p,false);
+      i++;
+      setTimeout(step,gd);
+    },fd);
+  }
+  setTimeout(step,380);
+}
+
+function startRound(){
+  decay();
+  var add=1+(predictability()>0.5&&S.round%2===1?1:0);
+  if(S.round>0){
+    for(var k=0;k<add;k++){
+      var last=S.seq[S.seq.length-1];
+      S.seq.push(nextPad(last));
+    }
+  }
+  S.round++;
+  elLen.textContent=String(S.seq.length);
+  elPred.textContent=Math.round(predictability()*100)+'%';
+  updateHabits();
+  playback();
+}
+
+function updateHabits(){
+  var rows=[];
+  for(var a=0;a<9;a++){
+    var s=0,b,bestI=-1,bestV=0;
+    for(b=0;b<9;b++){ s+=trans[a][b]; if(trans[a][b]>bestV){ bestV=trans[a][b]; bestI=b; } }
+    if(s>=4&&bestI>=0) rows.push({a:a,b:bestI,v:bestV,s:s});
+  }
+  rows.sort(function(x,y){ return (y.v/y.s)-(x.v/x.s); });
+  rows=rows.slice(0,3);
+  if(!rows.length){ elHabits.textContent='nog geen gewoontes gezien'; return; }
+  var html='';
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    html+='<div><span>na '+GLYPH[r.a]+' ga je meestal '+GLYPH[r.b]+'</span><b>'+Math.round(r.v/r.s*100)+'%</b></div>';
+  }
+  elHabits.innerHTML=html;
+}
+
+function onTap(i){
+  if(S.phase==='free'){
+    var now=performance.now();
+    if(S.lastT) { intervals.push(now-S.lastT); }
+    S.lastT=now;
+    if(S.free.length>0) learn(S.free[S.free.length-1],i,1.6);
+    S.free.push(i);
+    lit(i,true); blip(i,0.12);
+    setTimeout(function(){ lit(i,false); },130);
+    setStatus('<b>'+S.free.length+'</b>/5 \u2014 tik vrij, maakt niet uit waar');
+    if(S.free.length>=5){
+      S.phase='wait';
+      setTimeout(function(){
+        S.seq=S.free.slice();
+        S.round=0;
+        startRound();
+      },520);
+    }
+    return;
+  }
+  if(S.phase!=='input') return;
+  var expect=S.seq[S.idx];
+  lit(i,true); blip(i,0.1);
+  setTimeout(function(){ lit(i,false); },110);
+  if(i!==expect){
+    learn(expect,i,2.0);
+    pads[i].classList.add('wrong');
+    pads[expect].classList.add('correct');
+    fail(expect,i);
+    return;
+  }
+  pads[i].classList.add('correct');
+  setTimeout(function(){ pads[i].classList.remove('correct'); },170);
+  S.idx++;
+  if(S.idx>=S.seq.length){
+    S.phase='wait';
+    for(var q=1;q<S.seq.length;q++) learn(S.seq[q-1],S.seq[q],0.35);
+    var gain=Math.round(S.seq.length*(1+predictability()));
+    S.score+=gain;
+    elScore.textContent=String(S.score);
+    setStatus('goed \u2014 <b>+'+gain+'</b>');
+    setTimeout(startRound,620);
+  }
+}
+
+function fail(expect,got){
+  S.phase='over'; ++S.runId;
+  var p=predictability();
+  if(S.score>best){ best=S.score; try{ localStorage.setItem('imitator.best',String(best)); }catch(err){} }
+  var html='';
+  html+='Je faalde op stap <b>'+S.idx+'</b> van '+S.seq.length+'.<br>';
+  html+='Ik verwachtte <b>'+GLYPH[expect]+'</b>, jij tikte <b>'+GLYPH[got]+'</b>.<br><br>';
+  html+='Je was <b>'+Math.round(p*100)+'%</b> voorspelbaar, dus de reeks groeide met '+(p>0.5?'twee':'één')+' stap per ronde.<br>';
+  html+='Score <b>'+S.score+'</b> \u00b7 record <b>'+best+'</b>';
+  html+='<br><br><span style="color:#6b7a92">Lager scoren kan alleen door minder op jezelf te lijken.</span>';
+  elRecap.innerHTML=html;
+  ovOver.classList.remove('hide');
+}
+
+grid.addEventListener('pointerdown',function(e){
+  var t=e.target.closest('.pad');
+  if(!t) return;
+  onTap(parseInt(t.dataset.i,10));
+});
+
+function start(){
+  resetModel();
+  clearAll();
+  S.score=0; S.round=0; S.seq=[]; S.phase='free'; S.idx=0; S.free=[]; S.lastT=0; ++S.runId;
+  elScore.textContent='0'; elLen.textContent='0'; elPred.textContent='0%';
+  elHabits.textContent='nog geen gewoontes gezien';
+  ovIntro.classList.add('hide'); ovOver.classList.add('hide');
+  setStatus('<b>0</b>/5 \u2014 tik vrij, maakt niet uit waar');
+}
+
+document.getElementById('startBtn').addEventListener('click',start);
+document.getElementById('againBtn').addEventListener('click',start);
+
+window.ImitatorGame={state:S,tap:onTap,start:start,model:function(){return {trans:trans,pairs:pairs};}};
+})();
+</script>
+</body>
+</html>
