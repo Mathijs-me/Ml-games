@@ -168,6 +168,7 @@ function runAll() {
   testExploit();
   testImitator();
   testSpiegel();
+  testVoorziener();
   console.log(process.exitCode ? '\nSOME TESTS FAILED' : '\nall tests passed');
 }
 
@@ -219,8 +220,11 @@ function testExploit() {
   S = Game.state;
   for (let i = 0; i < 60; i++) { g.fire(cv, 'pointermove', { clientX: 120, clientY: 320 }); g.frame(1); }
   for (let i = 0; i < 260; i++) { g.fire(cv, 'pointermove', { clientX: 120 + i * 4.2, clientY: 320 }); g.frame(1); }
-  console.log('   sprint -> patches=[' + S.patches.join(', ') + ']');
-  assert(S.patches.indexOf('rechte sprint') >= 0, 'line detector fired on a flat-out sprint');
+  const capBefore = S.cap;
+  console.log('   sprint -> patches=[' + S.patches.join(', ') + '] cap=' + S.cap);
+  const sprintNames = ['pilaren', 'onderschepper', 'tang'];
+  assert(S.patches.some(n => sprintNames.indexOf(n) >= 0), 'sprint gets a spatial countermeasure (' + S.patches.join(', ') + ')');
+  assert(S.cap === capBefore, 'player speed cap is untouched by the sprint patch');
 
   Game.start();
   g.frame(2);
@@ -286,6 +290,43 @@ function testImitator() {
     assert(S.phase === 'show', 'still replaying, no crash');
   }
   console.log('   score=' + S.score + ' len=' + S.seq.length + ' phase=' + S.phase);
+}
+
+function testVoorziener() {
+  console.log('\n== voorziener.html ==');
+  const g = boot('voorziener.html');
+  const V = g.sandbox.window.Voorziener;
+  assert(!!V, 'game object exposed');
+  V.start();
+  g.frame(2);
+  const S = V.state;
+  assert(S.on === true, 'game running after start');
+  assert(S.php === 5 && S.ehp === 18, 'health initialized (' + S.php + '/' + S.ehp + ')');
+
+  for (let i = 0; i < 4; i++) { V.changeBand(0); g.frame(14); V.attack(); g.frame(60); }
+  const model = V.model();
+  const pr = V.predict();
+  console.log('   aanvallen per band:', JSON.stringify(model.ATK), '-> voorspelling band ' + pr.band + ', zekerheid ' + pr.conf.toFixed(2));
+  assert(model.ATK[0] === 4, 'attack bands recorded (' + JSON.stringify(model.ATK) + ')');
+  assert(pr.band === 0, 'prediction follows your habit (band ' + pr.band + ')');
+  assert(pr.conf > 0.5, 'confidence rises with consistent play (' + pr.conf.toFixed(2) + ')');
+
+  V.start(); g.frame(2);
+  const hpBefore = S.php;
+  for (let i = 0; i < 400 && !S.over; i++) { V.changeBand(V.predict().band); g.frame(1); }
+  console.log('   blijven staan op de voorspelling: hp ' + hpBefore + ' -> ' + S.php + ', pogingen ' + S.attempts + ', treffers ' + S.hits);
+  assert(S.over || S.php < hpBefore, 'standing on the prediction costs health');
+  assert(S.attempts > 0, 'the voorziener actually strikes (' + S.attempts + ')');
+
+  V.start(); g.frame(2);
+  const ehpBefore = S.ehp;
+  let guard = 0;
+  while (!S.over && guard++ < 1500) { V.attack(); g.frame(1); }
+  assert(S.ehp < ehpBefore, 'your attacks damage it (' + ehpBefore + ' -> ' + S.ehp + ')');
+  assert(S.over === true, 'a run ends');
+  assert(g.ids['recap'].innerHTML.length > 20, 'recap written to the overlay');
+  assert(g.ids['fAcc'].textContent.indexOf('/') > 0, 'hit ratio reported (' + g.ids['fAcc'].textContent + ')');
+  console.log('   einde: "' + g.ids['overTitle'].textContent + '" ' + g.ids['fAcc'].textContent);
 }
 
 function testSpiegel() {
